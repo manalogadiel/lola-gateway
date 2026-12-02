@@ -7,9 +7,11 @@
   <p>
     <a href="https://lola-gateway.web.app"><strong>Live Family Web Chat</strong></a>
     &nbsp;|&nbsp;
-    <a href="#how-to-run"><strong>How to Run</strong></a>
+    <a href="#ui--navigation"><strong>UI &amp; Navigation</strong></a>
     &nbsp;|&nbsp;
     <a href="#architecture"><strong>Architecture</strong></a>
+    &nbsp;|&nbsp;
+    <a href="#how-to-run"><strong>How to Run</strong></a>
     &nbsp;|&nbsp;
     <a href="#documentation"><strong>Docs</strong></a>
     &nbsp;|&nbsp;
@@ -50,17 +52,53 @@ An Android phone running the **Lola Gateway** app acts as the home SMS relay:
 
 ![Lola Gateway Backend Architecture and SMS Relay Workflow](docs/diagrams/lola-gateway-backend-workflow.png)
 
-<details>
-<summary><strong>View UI Wireframes (Light Cream & Dark Twilight)</strong></summary>
-<br />
+---
 
-**Light Mode**
+## UI & Navigation
+
+Both the Android Gateway app and the Family Web Chat PWA share the same 6-screen layout, borderless Light Cream / Dark Twilight themes, and floating bottom dock navigation.
+
+### Navigation Flow
+
+```mermaid
+flowchart LR
+    Load["Loading & Sync"] --> Auth{"Signed In & Linked?"}
+    Auth -- "No" --> Onboard["Welcome & Sign In"]
+    Onboard --> Home
+    Auth -- "Yes" --> Home["Home (Chats)"]
+
+    subgraph Dock["Floating Bottom Dock (3 Tabs + Compose)"]
+        Home <--> People["People"]
+        People <--> Settings["Settings"]
+        Home <--> Settings
+    end
+
+    Home -- "Family Chat / Compose" --> Chat["Family Group Chat"]
+    People -- "Compose" --> Chat
+    Settings -- "Compose" --> Chat
+    Chat -- "Back" --> Home
+    Settings -. "5-tap app version (Android)" .-> QA["QA Diagnostics & CSV Export"]
+```
+
+### Screens & Controls
+
+| Screen / Control | Purpose |
+| :--- | :--- |
+| **1. Welcome & Sign In** | Google Sign-In followed by Gateway family creation (Android) or Family Join Code entry (Web Chat). |
+| **2. Home (Chats)** | Search bar, live SMS Bridge status banner (pause/resume or grant permissions), horizontal family People strip, Family Group Chat card, and join-code copy card. |
+| **3. People** | Linked keypad senior card (`Reachable via SMS`), joined family member list with SMS nicknames, and `+ Invite` / `Copy Code` actions. |
+| **4. Family Group Chat** | Full-screen SMS thread with inline delivery status (`Queued`, `Sent`, `Pending`, `Delivered`, `Failed` + `Retry`), warm marigold bubbles for Lola's SMS replies, and a composer with a live GSM-7 / UCS-2 segment counter that appears while typing. |
+| **5. Loading & Sync** | Initial auth and family-sync state with the peeking Lola illustration. |
+| **6. Settings** | SMS nickname and Lola phone editor, join code copy, SMS Bridge toggle, permissions, Dual-SIM selector, battery optimization shortcut, `Auto / Light / Dark` theme switcher, sign out, and hidden 5-tap QA Diagnostics. |
+| **Floating Bottom Dock** | Icon-only 3-tab dock (`Chats`, `People`, `Settings`) with a sliding active pill plus a circular `Compose` button on the right to jump straight into Family Group Chat. Hidden while inside Chat. |
+
+### Light Mode (Light Cream)
+
 ![Lola Gateway UI Wireframes - Light Mode](docs/diagrams/lola-gateway-ui-wireframes.png)
 
-**Dark Mode**
-![Lola Gateway UI Wireframes - Dark Mode](docs/diagrams/lola-gateway-ui-wireframes-dark.png)
+### Dark Mode (Dark Twilight)
 
-</details>
+![Lola Gateway UI Wireframes - Dark Mode](docs/diagrams/lola-gateway-ui-wireframes-dark.png)
 
 ---
 
