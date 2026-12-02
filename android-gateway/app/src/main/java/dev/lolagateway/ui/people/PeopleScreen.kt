@@ -1,18 +1,23 @@
 package dev.lolagateway.ui.people
 
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
@@ -21,13 +26,26 @@ import androidx.compose.ui.unit.sp
 import dev.lolagateway.R
 import dev.lolagateway.data.local.GatewayProfile
 import dev.lolagateway.data.remote.FamilyMember
+import dev.lolagateway.ui.components.CopyCodeButton
 import dev.lolagateway.ui.components.PastelInitialAvatar
 import dev.lolagateway.ui.components.StatusInline
 import dev.lolagateway.ui.theme.LocalLolaColors
+import dev.lolagateway.ui.theme.LocalReducedMotion
+import dev.lolagateway.ui.theme.LolaMotion
+import dev.lolagateway.ui.theme.rememberCopyFeedback
+import dev.lolagateway.ui.theme.tactileClickable
 
 @Composable
 fun PeopleScreen(profile: GatewayProfile, members: List<FamilyMember>, copyCode: () -> Unit) {
     val lola = LocalLolaColors.current
+    val reduced = LocalReducedMotion.current
+    val (inviteCopied, triggerInviteCopy) = rememberCopyFeedback(onCopy = copyCode)
+    val inviteColor by animateColorAsState(
+        targetValue = if (inviteCopied) lola.mintInk else lola.periwinkle,
+        animationSpec = LolaMotion.easeOutTween(LolaMotion.ColorMs),
+        label = "inviteCopyColor",
+    )
+
     LazyColumn(
         Modifier.fillMaxSize().background(lola.canvas),
         contentPadding = PaddingValues(horizontal = 20.dp, vertical = 14.dp),
@@ -40,12 +58,30 @@ fun PeopleScreen(profile: GatewayProfile, members: List<FamilyMember>, copyCode:
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Text("People", style = MaterialTheme.typography.headlineLarge, color = lola.ink)
-                Text(
-                    "+ Invite",
-                    style = MaterialTheme.typography.titleMedium,
-                    color = lola.periwinkle,
-                    modifier = Modifier.clickable(onClick = copyCode).padding(4.dp),
-                )
+                Box(
+                    Modifier.tactileClickable(pressedScale = 0.96f, showRipple = false, onClick = triggerInviteCopy)
+                        .padding(4.dp),
+                ) {
+                    AnimatedContent(
+                        targetState = inviteCopied,
+                        transitionSpec = {
+                            (if (reduced) {
+                                fadeIn(LolaMotion.easeOutTween(LolaMotion.ReducedFadeMs)) togetherWith
+                                    fadeOut(LolaMotion.easeOutTween(LolaMotion.ReducedFadeMs))
+                            } else {
+                                (fadeIn(LolaMotion.easeOutTween(150)) + scaleIn(LolaMotion.easeOutTween(150), initialScale = 0.95f)) togetherWith
+                                    fadeOut(LolaMotion.easeOutTween(100))
+                            }).using(null)
+                        },
+                        label = "inviteCopyLabel",
+                    ) { isCopied ->
+                        Text(
+                            if (isCopied) "Copied" else "+ Invite",
+                            style = MaterialTheme.typography.titleMedium,
+                            color = inviteColor,
+                        )
+                    }
+                }
             }
         }
 
@@ -135,16 +171,11 @@ fun PeopleScreen(profile: GatewayProfile, members: List<FamilyMember>, copyCode:
                         Text("Family Join Code", style = MaterialTheme.typography.labelSmall, color = lola.inkSecondary)
                         Text(profile.joinCode, fontSize = 16.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = 1.sp, color = lola.periwinkle)
                     }
-                    Button(
-                        onClick = copyCode,
-                        shape = CircleShape,
-                        colors = ButtonDefaults.buttonColors(containerColor = lola.periwinkle, contentColor = Color.White),
-                        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
-                    ) {
-                        Text("Copy Code", style = MaterialTheme.typography.labelMedium)
-                    }
+                    CopyCodeButton(onCopy = copyCode)
                 }
             }
         }
+
+        item { Spacer(Modifier.navigationBarsPadding().height(80.dp)) }
     }
 }

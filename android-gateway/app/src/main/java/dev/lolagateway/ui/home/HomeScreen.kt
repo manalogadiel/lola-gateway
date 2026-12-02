@@ -2,7 +2,7 @@ package dev.lolagateway.ui.home
 
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.itemsIndexed
@@ -30,6 +30,9 @@ import dev.lolagateway.data.local.GatewayProfile
 import dev.lolagateway.data.remote.FamilyMember
 import dev.lolagateway.ui.components.*
 import dev.lolagateway.ui.theme.LocalLolaColors
+import dev.lolagateway.ui.theme.pressScale
+import dev.lolagateway.ui.theme.rememberLightHaptic
+import dev.lolagateway.ui.theme.tactileClickable
 
 @Composable
 fun HomeScreen(
@@ -45,6 +48,7 @@ fun HomeScreen(
     toggle: () -> Unit,
 ) {
     val lola = LocalLolaColors.current
+    val tick = rememberLightHaptic()
     var search by rememberSaveable { mutableStateOf("") }
     val (statusDot, statusText) = when {
         paused -> lola.coral to "Paused"
@@ -89,7 +93,7 @@ fun HomeScreen(
                 "${members.size + 1} in family",
                 style = MaterialTheme.typography.labelMedium,
                 color = lola.inkMuted,
-                modifier = Modifier.clickable(onClick = openPeople),
+                modifier = Modifier.tactileClickable(pressedScale = 0.95f, showRipple = false, onClick = openPeople),
             )
         }
 
@@ -98,7 +102,8 @@ fun HomeScreen(
                 Column(
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.spacedBy(6.dp),
-                    modifier = Modifier.width(58.dp).clickable(onClick = openChat),
+                    modifier = Modifier.width(58.dp)
+                        .tactileClickable(pressedScale = 0.95f, haptic = true, showRipple = false, onClick = openChat),
                 ) {
                     Box(Modifier.size(54.dp)) {
                         Image(
@@ -127,7 +132,8 @@ fun HomeScreen(
                 Column(
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.spacedBy(6.dp),
-                    modifier = Modifier.width(58.dp).clickable(onClick = openPeople),
+                    modifier = Modifier.width(58.dp)
+                        .tactileClickable(pressedScale = 0.95f, haptic = true, showRipple = false, onClick = openPeople),
                 ) {
                     PastelInitialAvatar(member.name, index, size = 54.dp, online = member.role == "GATEWAY")
                     Text(
@@ -147,11 +153,16 @@ fun HomeScreen(
             "${profile.familyName} ${profile.seniorName} family group chat sms".contains(search.trim(), ignoreCase = true)
 
         if (matchesSearch) {
+            val chatCardInteraction = remember { MutableInteractionSource() }
             Surface(
-                onClick = openChat,
+                onClick = {
+                    tick()
+                    openChat()
+                },
+                interactionSource = chatCardInteraction,
                 shape = RoundedCornerShape(22.dp),
                 color = lola.periwinkleSoft,
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier.fillMaxWidth().pressScale(chatCardInteraction, pressedScale = 0.975f),
             ) {
                 Row(
                     Modifier.fillMaxWidth().padding(14.dp),
@@ -202,17 +213,10 @@ fun HomeScreen(
                     Text("Family Join Code", style = MaterialTheme.typography.labelSmall, color = lola.inkSecondary)
                     Text(profile.joinCode, style = MaterialTheme.typography.titleLarge.copy(letterSpacing = 1.sp), color = lola.periwinkle)
                 }
-                Button(
-                    onClick = copy,
-                    shape = CircleShape,
-                    colors = ButtonDefaults.buttonColors(containerColor = lola.periwinkle, contentColor = Color.White),
-                    contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
-                ) {
-                    Text("Copy Code", style = MaterialTheme.typography.labelMedium)
-                }
+                CopyCodeButton(onCopy = copy)
             }
         }
 
-        Spacer(Modifier.height(8.dp))
+        Spacer(Modifier.navigationBarsPadding().height(84.dp))
     }
 }

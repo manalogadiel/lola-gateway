@@ -1,7 +1,19 @@
 package dev.lolagateway.ui.components
 
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.snap
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -14,12 +26,15 @@ import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
@@ -27,6 +42,11 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import dev.lolagateway.ui.theme.LocalLolaColors
+import dev.lolagateway.ui.theme.LocalReducedMotion
+import dev.lolagateway.ui.theme.LolaMotion
+import dev.lolagateway.ui.theme.pressScale
+import dev.lolagateway.ui.theme.rememberCopyFeedback
+import dev.lolagateway.ui.theme.rememberLightHaptic
 
 @Composable
 fun ScreenHeading(title: String, context: String? = null) {
@@ -38,15 +58,36 @@ fun ScreenHeading(title: String, context: String? = null) {
 }
 
 @Composable
-fun StatusDot(color: Color, size: Dp = 7.dp) =
-    Box(Modifier.size(size).background(color, CircleShape))
+fun StatusDot(color: Color, size: Dp = 7.dp) {
+    val animatedColor by animateColorAsState(
+        targetValue = color,
+        animationSpec = LolaMotion.easeOutTween(LolaMotion.ColorMs),
+        label = "statusDotColor",
+    )
+    Box(Modifier.size(size).background(animatedColor, CircleShape))
+}
 
 @Composable
 fun StatusInline(dotColor: Color, label: String) {
     val lola = LocalLolaColors.current
+    val reduced = LocalReducedMotion.current
     Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
         StatusDot(dotColor)
-        Text(label, style = MaterialTheme.typography.labelMedium, color = lola.inkSecondary)
+        AnimatedContent(
+            targetState = label,
+            transitionSpec = {
+                (if (reduced) {
+                    fadeIn(LolaMotion.easeOutTween(LolaMotion.ReducedFadeMs)) togetherWith
+                        fadeOut(LolaMotion.easeOutTween(LolaMotion.ReducedFadeMs))
+                } else {
+                    (fadeIn(LolaMotion.easeOutTween(160)) + scaleIn(LolaMotion.easeOutTween(160), initialScale = 0.97f)) togetherWith
+                        fadeOut(LolaMotion.easeOutTween(110))
+                }).using(null)
+            },
+            label = "statusInlineLabel",
+        ) { text ->
+            Text(text, style = MaterialTheme.typography.labelMedium, color = lola.inkSecondary)
+        }
     }
 }
 
@@ -95,20 +136,69 @@ fun SoftTextField(
 }
 
 @Composable
+fun CopyCodeButton(onCopy: () -> Unit, label: String = "Copy Code") {
+    val lola = LocalLolaColors.current
+    val reduced = LocalReducedMotion.current
+    val (copied, triggerCopy) = rememberCopyFeedback(onCopy = onCopy)
+    val interaction = remember { MutableInteractionSource() }
+    val bg by animateColorAsState(
+        targetValue = if (copied) lola.mint else lola.periwinkle,
+        animationSpec = LolaMotion.easeOutTween(LolaMotion.ColorMs),
+        label = "copyButtonBg",
+    )
+    Button(
+        onClick = triggerCopy,
+        interactionSource = interaction,
+        shape = CircleShape,
+        colors = ButtonDefaults.buttonColors(containerColor = bg, contentColor = Color.White),
+        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
+        modifier = Modifier.pressScale(interaction, pressedScale = 0.96f),
+    ) {
+        AnimatedContent(
+            targetState = copied,
+            transitionSpec = {
+                (if (reduced) {
+                    fadeIn(LolaMotion.easeOutTween(LolaMotion.ReducedFadeMs)) togetherWith
+                        fadeOut(LolaMotion.easeOutTween(LolaMotion.ReducedFadeMs))
+                } else {
+                    (fadeIn(LolaMotion.easeOutTween(150)) + scaleIn(LolaMotion.easeOutTween(150), initialScale = 0.95f)) togetherWith
+                        fadeOut(LolaMotion.easeOutTween(100))
+                }).using(null)
+            },
+            label = "copyButtonLabel",
+        ) { isCopied ->
+            Text(if (isCopied) "Copied" else label, style = MaterialTheme.typography.labelMedium)
+        }
+    }
+}
+
+@Composable
 fun BridgeStatusStrip(paused: Boolean, network: String, permission: Boolean, toggle: () -> Unit) {
     val lola = LocalLolaColors.current
-    val (bg, dot, title, sub, action) = when {
+    val reduced = LocalReducedMotion.current
+    val visual = when {
         paused -> BridgeVisual(lola.coralSoft, lola.coral, "SMS Bridge Paused", "Incoming texts held locally", "Resume")
         !permission -> BridgeVisual(lola.coralSoft, lola.coral, "SMS Permission Needed", "Grant access to relay SMS", "Fix")
         network == "NONE" -> BridgeVisual(lola.marigoldBubble, lola.marigold, "Waiting for Network", "Messages stay queued safely", "Pause")
         network == "CELLULAR" -> BridgeVisual(lola.marigoldBubble, lola.marigold, "Bridge on 4G Backup", "4G LTE · Relay active", "Pause")
         else -> BridgeVisual(lola.mintSoft, lola.mint, "SMS Bridge Active", "Wi-Fi · Relay ready", "Pause")
     }
+    val animatedBg by animateColorAsState(
+        targetValue = visual.bg,
+        animationSpec = LolaMotion.easeOutTween(LolaMotion.ColorMs),
+        label = "bridgeBg",
+    )
+    val interaction = remember { MutableInteractionSource() }
+    val tick = rememberLightHaptic()
     Surface(
-        color = bg,
+        onClick = {
+            tick()
+            toggle()
+        },
+        interactionSource = interaction,
+        color = animatedBg,
         shape = RoundedCornerShape(18.dp),
-        modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp))
-            .clickable(role = Role.Button, onClickLabel = action, onClick = toggle),
+        modifier = Modifier.fillMaxWidth().pressScale(interaction, pressedScale = 0.975f),
     ) {
         Row(
             Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 12.dp),
@@ -120,13 +210,31 @@ fun BridgeStatusStrip(paused: Boolean, network: String, permission: Boolean, tog
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                StatusDot(dot, size = 8.dp)
-                Column {
-                    Text(title, style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold), color = lola.ink)
-                    Text(sub, style = MaterialTheme.typography.labelSmall, color = lola.inkSecondary)
+                StatusDot(visual.dot, size = 8.dp)
+                AnimatedContent(
+                    targetState = visual.title to visual.sub,
+                    transitionSpec = {
+                        val ms = if (reduced) LolaMotion.ReducedFadeMs else 160
+                        (fadeIn(LolaMotion.easeOutTween(ms)) togetherWith fadeOut(LolaMotion.easeOutTween(110))).using(null)
+                    },
+                    label = "bridgeCopy",
+                ) { (title, sub) ->
+                    Column {
+                        Text(title, style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold), color = lola.ink)
+                        Text(sub, style = MaterialTheme.typography.labelSmall, color = lola.inkSecondary)
+                    }
                 }
             }
-            Text(action, style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold), color = lola.ink.copy(alpha = 0.82f))
+            AnimatedContent(
+                targetState = visual.action,
+                transitionSpec = {
+                    val ms = if (reduced) LolaMotion.ReducedFadeMs else 150
+                    (fadeIn(LolaMotion.easeOutTween(ms)) togetherWith fadeOut(LolaMotion.easeOutTween(100))).using(null)
+                },
+                label = "bridgeAction",
+            ) { actionLabel ->
+                Text(actionLabel, style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold), color = lola.ink.copy(alpha = 0.82f))
+            }
         }
     }
 }
@@ -169,6 +277,11 @@ enum class GatewayTab(val label: String) {
 @Composable
 fun IconBottomDock(selected: GatewayTab, select: (GatewayTab) -> Unit) {
     val lola = LocalLolaColors.current
+    val reduced = LocalReducedMotion.current
+    val tick = rememberLightHaptic()
+    val slotIndex = LolaMotion.dockSlotIndex(selected)
+    val composeInteraction = remember { MutableInteractionSource() }
+
     Row(
         Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 18.dp, vertical = 10.dp),
         horizontalArrangement = Arrangement.spacedBy(10.dp),
@@ -180,19 +293,45 @@ fun IconBottomDock(selected: GatewayTab, select: (GatewayTab) -> Unit) {
             shape = CircleShape,
             color = lola.surface.copy(alpha = 0.94f),
         ) {
-            Row(
-                Modifier.fillMaxSize().padding(6.dp),
-                horizontalArrangement = Arrangement.SpaceEvenly,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                DockIcon(GatewayTab.HOME, Icons.Default.Email, selected == GatewayTab.HOME || selected == GatewayTab.CHAT, select)
-                DockIcon(GatewayTab.PEOPLE, Icons.Default.Person, selected == GatewayTab.PEOPLE, select)
-                DockIcon(GatewayTab.SETTINGS, Icons.Default.Settings, selected == GatewayTab.SETTINGS, select)
+            BoxWithConstraints(Modifier.fillMaxSize().padding(6.dp)) {
+                val slotWidth = maxWidth / 3
+                val indicatorOffset by animateDpAsState(
+                    targetValue = slotWidth * slotIndex,
+                    animationSpec = if (reduced) snap() else LolaMotion.PillSpring,
+                    label = "dockPillOffset",
+                )
+                Box(
+                    Modifier.width(slotWidth).fillMaxHeight()
+                        .graphicsLayer { translationX = indicatorOffset.toPx() }
+                        .background(lola.periwinkleSoft, CircleShape),
+                )
+                Row(
+                    Modifier.fillMaxSize(),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    DockIcon(GatewayTab.HOME, Icons.Default.Email, slotIndex == 0) {
+                        if (selected != GatewayTab.HOME) tick()
+                        select(GatewayTab.HOME)
+                    }
+                    DockIcon(GatewayTab.PEOPLE, Icons.Default.Person, slotIndex == 1) {
+                        if (selected != GatewayTab.PEOPLE) tick()
+                        select(GatewayTab.PEOPLE)
+                    }
+                    DockIcon(GatewayTab.SETTINGS, Icons.Default.Settings, slotIndex == 2) {
+                        if (selected != GatewayTab.SETTINGS) tick()
+                        select(GatewayTab.SETTINGS)
+                    }
+                }
             }
         }
         Surface(
-            onClick = { select(GatewayTab.CHAT) },
+            onClick = {
+                tick()
+                select(GatewayTab.CHAT)
+            },
+            interactionSource = composeInteraction,
             modifier = Modifier.size(56.dp)
+                .pressScale(composeInteraction, pressedScale = 0.95f)
                 .shadow(elevation = if (lola.dark) 10.dp else 6.dp, shape = CircleShape, ambientColor = lola.periwinkle.copy(alpha = 0.35f)),
             shape = CircleShape,
             color = lola.periwinkle,
@@ -206,20 +345,45 @@ fun IconBottomDock(selected: GatewayTab, select: (GatewayTab) -> Unit) {
 }
 
 @Composable
-private fun RowScope.DockIcon(tab: GatewayTab, image: ImageVector, selected: Boolean, select: (GatewayTab) -> Unit) {
+private fun RowScope.DockIcon(tab: GatewayTab, image: ImageVector, selected: Boolean, onClick: () -> Unit) {
     val lola = LocalLolaColors.current
+    val reduced = LocalReducedMotion.current
+    val interaction = remember { MutableInteractionSource() }
+    val pressed by interaction.collectIsPressedAsState()
+    val tint by animateColorAsState(
+        targetValue = if (selected) lola.periwinkle else lola.inkMuted,
+        animationSpec = LolaMotion.easeOutTween(LolaMotion.ColorMs),
+        label = "dockIconTint",
+    )
+    val iconScale by animateFloatAsState(
+        targetValue = when {
+            reduced -> 1f
+            pressed -> 0.95f
+            selected -> 1.04f
+            else -> 1f
+        },
+        animationSpec = if (reduced) snap() else LolaMotion.PressSpring,
+        label = "dockIconScale",
+    )
     Box(
         modifier = Modifier.weight(1f).fillMaxHeight()
             .clip(CircleShape)
-            .background(if (selected) lola.periwinkleSoft else Color.Transparent)
-            .clickable(role = Role.Tab, onClick = { select(tab) }),
+            .clickable(
+                interactionSource = interaction,
+                indication = if (reduced) LocalIndication.current else null,
+                role = Role.Tab,
+                onClick = onClick,
+            ),
         contentAlignment = Alignment.Center,
     ) {
         Icon(
             image,
             contentDescription = tab.label,
-            tint = if (selected) lola.periwinkle else lola.inkMuted,
-            modifier = Modifier.size(22.dp),
+            tint = tint,
+            modifier = Modifier.size(22.dp).graphicsLayer {
+                scaleX = iconScale
+                scaleY = iconScale
+            },
         )
     }
 }

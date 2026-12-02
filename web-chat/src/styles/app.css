@@ -1,4 +1,4 @@
-html.theme-switching *,
+html.theme-switching *:not(.theme-seg-pill),
 html.theme-switching *::before,
 html.theme-switching *::after {
   transition: none !important;
@@ -43,14 +43,13 @@ button {
   padding: 0;
   font-family: inherit;
   transition:
-    transform 180ms var(--ease-spring),
-    box-shadow 180ms var(--ease-out),
+    transform 145ms var(--ease-out),
     background-color 160ms var(--ease-out),
     opacity 160ms var(--ease-out);
 }
 
-button:not(:disabled):active {
-  transform: scale(0.95) translateY(1px);
+:where(button:not(:disabled):active) {
+  transform: scale(0.97);
 }
 
 button:disabled {
@@ -259,8 +258,7 @@ textarea:focus-visible {
   gap: 9px;
   box-shadow: 0 4px 14px rgba(94, 105, 220, 0.25);
   transition:
-    transform 200ms var(--ease-spring),
-    box-shadow 180ms var(--ease-out),
+    transform 145ms var(--ease-out),
     background-color 160ms var(--ease-out);
 }
 
@@ -268,13 +266,11 @@ textarea:focus-visible {
   .pill-cta:not(:disabled):hover {
     background: var(--periwinkle-deep);
     transform: translateY(-1.5px);
-    box-shadow: 0 8px 22px rgba(94, 105, 220, 0.38);
   }
 }
 
 .pill-cta:not(:disabled):active {
-  transform: scale(0.96) translateY(1.5px);
-  box-shadow: 0 2px 6px rgba(94, 105, 220, 0.2);
+  transform: scale(0.97);
 }
 
 .pill-cta-white {
@@ -283,8 +279,7 @@ textarea:focus-visible {
   font-family: var(--font-display, var(--font-sans));
   box-shadow: var(--shadow-card);
   transition:
-    transform 200ms var(--ease-spring),
-    box-shadow 180ms var(--ease-out),
+    transform 145ms var(--ease-out),
     background-color 160ms var(--ease-out);
 }
 
@@ -292,12 +287,11 @@ textarea:focus-visible {
   .pill-cta-white:not(:disabled):hover {
     background: var(--surface-subtle);
     transform: translateY(-1.5px);
-    box-shadow: 0 6px 18px rgba(26, 24, 38, 0.08);
   }
 }
 
 .pill-cta-white:not(:disabled):active {
-  transform: scale(0.96) translateY(1.5px);
+  transform: scale(0.97);
 }
 
 .soft-input {
@@ -548,7 +542,7 @@ textarea:focus-visible {
   gap: 6px;
   width: 58px;
   flex-shrink: 0;
-  transition: transform 180ms var(--ease-spring);
+  transition: transform 145ms var(--ease-out);
 }
 
 @media (hover: hover) and (pointer: fine) {
@@ -558,7 +552,7 @@ textarea:focus-visible {
 }
 
 .person-chip:active {
-  transform: scale(0.92);
+  transform: scale(0.95);
 }
 
 .avatar-wrap {
@@ -650,8 +644,7 @@ textarea:focus-visible {
   align-items: center;
   gap: 12px;
   transition:
-    transform 200ms var(--ease-spring),
-    box-shadow 180ms var(--ease-out),
+    transform 145ms var(--ease-out),
     background-color 160ms var(--ease-out),
     border-color 160ms ease;
 }
@@ -665,7 +658,6 @@ textarea:focus-visible {
   .thread-row:hover {
     background: var(--surface-subtle);
     transform: translateY(-1.5px);
-    box-shadow: 0 4px 16px rgba(26, 24, 38, 0.08);
   }
   .thread-row.active-thread:hover {
     background: var(--periwinkle-soft);
@@ -675,7 +667,7 @@ textarea:focus-visible {
 }
 
 .thread-row:active {
-  transform: scale(0.97) translateY(1px);
+  transform: scale(0.975);
 }
 
 .group-avatar-stack {
@@ -776,15 +768,12 @@ textarea:focus-visible {
   align-items: center;
   gap: 12px;
   cursor: pointer;
-  transition:
-    transform 180ms var(--ease-spring),
-    box-shadow 180ms ease;
+  transition: transform 145ms var(--ease-out);
 }
 
 @media (hover: hover) and (pointer: fine) {
   .ambient-banner:hover {
     transform: translateY(-1px);
-    box-shadow: 0 4px 14px rgba(244, 189, 51, 0.16);
   }
 }
 
@@ -1053,6 +1042,20 @@ textarea:focus-visible {
   display: grid;
   grid-template-columns: repeat(3, 1fr);
   align-items: center;
+  position: relative;
+}
+
+.dock-active-pill {
+  position: absolute;
+  top: 6px;
+  bottom: 6px;
+  left: 6px;
+  width: calc((100% - 12px) / 3);
+  border-radius: 21px;
+  background: var(--periwinkle-soft);
+  pointer-events: none;
+  will-change: transform;
+  transition: transform 220ms var(--ease-drawer);
 }
 
 .dock-btn {
@@ -1062,24 +1065,26 @@ textarea:focus-visible {
   place-items: center;
   color: var(--ink-muted);
   position: relative;
+  z-index: 1;
   transition:
-    color 180ms ease,
-    background-color 200ms var(--ease-out),
-    transform 180ms var(--ease-spring);
+    color 170ms var(--ease-out),
+    transform 140ms var(--ease-out);
 }
 
 .dock-btn:active {
-  transform: scale(0.92);
+  transform: scale(0.95);
 }
 
 .dock-btn.active {
-  background: var(--periwinkle-soft);
   color: var(--periwinkle);
 }
 
+.dock-btn svg {
+  transition: transform 180ms var(--ease-out);
+}
+
 .dock-btn.active svg {
-  transform: scale(1.08);
-  transition: transform 220ms var(--ease-spring);
+  transform: scale(1.04);
 }
 
 .dock-primary-right {
@@ -1093,21 +1098,19 @@ textarea:focus-visible {
   place-items: center;
   flex-shrink: 0;
   transition:
-    transform 220ms var(--ease-spring),
-    box-shadow 200ms ease,
-    background-color 160ms ease;
+    transform 145ms var(--ease-out),
+    background-color 160ms var(--ease-out);
 }
 
 @media (hover: hover) and (pointer: fine) {
   .dock-primary-right:hover {
     background: var(--periwinkle-deep);
-    transform: translateY(-2px) scale(1.04);
-    box-shadow: 0 14px 34px rgba(94, 105, 220, 0.35);
+    transform: translateY(-2px) scale(1.03);
   }
 }
 
 .dock-primary-right:active {
-  transform: scale(0.92) rotate(-6deg);
+  transform: scale(0.95);
 }
 
 /* ===================================================
@@ -1341,17 +1344,29 @@ textarea:focus-visible {
   flex-direction: column;
   max-width: 82%;
   gap: 4px;
+  opacity: 1;
+  transform: translateY(0) scale(1);
+  transition:
+    opacity 180ms var(--ease-out),
+    transform 180ms var(--ease-out);
+
+  @starting-style {
+    opacity: 0;
+    transform: translateY(6px) scale(0.97);
+  }
 }
 
 .msg-group.me {
   align-self: flex-end;
   align-items: flex-end;
+  transform-origin: bottom right;
 }
 
 .msg-group.other,
 .msg-group.lola {
   align-self: flex-start;
   align-items: flex-start;
+  transform-origin: bottom left;
 }
 
 .msg-sender {
@@ -1425,6 +1440,17 @@ html[data-theme="dark"] .bubble-lola {
   font-size: 11.5px;
   font-weight: 600;
   color: var(--ink-secondary);
+  opacity: 1;
+  transform: translateY(0);
+  transition:
+    opacity 160ms var(--ease-out),
+    transform 160ms var(--ease-out),
+    color 160ms var(--ease-out);
+
+  @starting-style {
+    opacity: 0;
+    transform: translateY(4px);
+  }
 }
 
 .sms-meter.warn {
@@ -1484,20 +1510,19 @@ html[data-theme="dark"] .bubble-lola {
   place-items: center;
   flex-shrink: 0;
   transition:
-    transform 180ms var(--ease-spring),
-    box-shadow 180ms ease,
-    background-color 160ms ease;
+    transform 145ms var(--ease-out),
+    background-color 160ms var(--ease-out);
 }
 
 @media (hover: hover) and (pointer: fine) {
   .send-coral:not(:disabled):hover {
     background: var(--coral-ink);
-    transform: scale(1.06);
+    transform: scale(1.04);
   }
 }
 
 .send-coral:not(:disabled):active {
-  transform: scale(0.92);
+  transform: scale(0.95);
 }
 
 .qa-strip {
@@ -1659,26 +1684,47 @@ html[data-theme="dark"] .peeking-img {
 }
 
 .theme-seg {
-  display: inline-flex;
+  position: relative;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(52px, 1fr));
   padding: 3px;
   border-radius: 12px;
   background: var(--surface-soft);
-  gap: 2px;
   flex-shrink: 0;
 }
 
+.theme-seg-pill {
+  position: absolute;
+  top: 3px;
+  bottom: 3px;
+  left: 3px;
+  width: calc((100% - 6px) / 3);
+  border-radius: 9px;
+  background: var(--surface);
+  box-shadow: 0 1px 4px rgba(26, 24, 38, 0.08);
+  pointer-events: none;
+  will-change: transform;
+  transition: transform 210ms var(--ease-drawer);
+}
+
 .theme-seg-btn {
+  position: relative;
+  z-index: 1;
   padding: 6px 10px;
   border-radius: 9px;
   font-size: 12px;
   font-weight: 600;
   color: var(--ink-secondary);
+  transition: color 170ms var(--ease-out);
 }
 
 .theme-seg-btn.active {
-  background: var(--surface);
   color: var(--ink);
-  box-shadow: 0 1px 4px rgba(26, 24, 38, 0.08);
+  font-weight: 700;
+}
+
+.theme-seg-btn:active {
+  transform: none;
 }
 
 .nickname-edit-form {
@@ -1716,22 +1762,47 @@ html[data-theme="dark"] .peeking-img {
     animation: none !important;
   }
 
+  .dock-active-pill,
+  .theme-seg-pill {
+    transition: none !important;
+  }
+
+  .msg-group,
+  .sms-meter {
+    transition: opacity 140ms ease !important;
+    transform: none !important;
+  }
+
   button,
+  .pill-cta,
+  .pill-cta-white,
   .dock-primary-right,
   .dock-btn,
+  .dock-btn svg,
   .thread-row,
   .person-chip,
   .ambient-banner,
   .send-coral {
-    transition: opacity 150ms ease, background-color 150ms ease !important;
+    transition: opacity 150ms ease, background-color 150ms ease, color 150ms ease !important;
   }
 
-  button:not(:disabled):active,
+  :where(button:not(:disabled):active),
+  .pill-cta:not(:disabled):hover,
+  .pill-cta:not(:disabled):active,
+  .pill-cta-white:not(:disabled):hover,
+  .pill-cta-white:not(:disabled):active,
+  .dock-primary-right:hover,
   .dock-primary-right:active,
   .dock-btn:active,
+  .dock-btn.active svg,
+  .thread-row:hover,
+  .thread-row.active-thread:hover,
   .thread-row:active,
+  .person-chip:hover,
   .person-chip:active,
+  .ambient-banner:hover,
   .ambient-banner:active,
+  .send-coral:not(:disabled):hover,
   .send-coral:not(:disabled):active {
     transform: none !important;
   }

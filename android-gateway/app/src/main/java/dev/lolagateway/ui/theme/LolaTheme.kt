@@ -1,5 +1,9 @@
 package dev.lolagateway.ui.theme
 
+import android.database.ContentObserver
+import android.os.Handler
+import android.os.Looper
+import android.provider.Settings
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Typography
@@ -7,9 +11,15 @@ import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
@@ -197,10 +207,53 @@ private val LolaTypography = Typography(
 )
 
 @Composable
+private fun rememberSystemReducedMotion(): Boolean {
+    val context = LocalContext.current
+    fun readReduced(): Boolean {
+        val scale = try {
+            Settings.Global.getFloat(context.contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f)
+        } catch (_: Exception) {
+            1f
+        }
+        return LolaMotion.isReducedMotion(scale)
+    }
+
+    var reduced by remember(context) { mutableStateOf(readReduced()) }
+    DisposableEffect(context) {
+        val resolver = context.contentResolver
+        val observer = object : ContentObserver(Handler(Looper.getMainLooper())) {
+            override fun onChange(selfChange: Boolean) {
+                reduced = readReduced()
+            }
+        }
+        try {
+            resolver.registerContentObserver(
+                Settings.Global.getUriFor(Settings.Global.ANIMATOR_DURATION_SCALE),
+                false,
+                observer,
+            )
+        } catch (_: Exception) {
+            // Ignore in test environments where ContentObserver registration is unsupported.
+        }
+        onDispose {
+            try {
+                resolver.unregisterContentObserver(observer)
+            } catch (_: Exception) {
+            }
+        }
+    }
+    return reduced
+}
+
+@Composable
 fun LolaTheme(mode: String, content: @Composable () -> Unit) {
+    val reducedMotion = rememberSystemReducedMotion()
     val dark = mode == "DARK" || (mode == "SYSTEM" && isSystemInDarkTheme())
     val palette = if (dark) DarkLolaColors else LightLolaColors
-    CompositionLocalProvider(LocalLolaColors provides palette) {
+    CompositionLocalProvider(
+        LocalLolaColors provides palette,
+        LocalReducedMotion provides reducedMotion,
+    ) {
         MaterialTheme(
             colorScheme = if (dark) TwilightScheme else CreamScheme,
             typography = LolaTypography,

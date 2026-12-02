@@ -1,4 +1,5 @@
 import { ChatIcon, ComposeIcon, PeopleIcon, SettingsIcon } from "./Icons";
+import { getDockSlotIndex } from "../lib/motionIndex";
 
 export type MainTab = "home" | "people" | "settings";
 
@@ -13,9 +14,16 @@ export function IconBottomDock({
   onSelectTab,
   onCompose,
 }: IconBottomDockProps) {
+  const slotIndex = getDockSlotIndex(activeTab);
+
   return (
     <div className="dock-wrap">
       <nav className="icon-dock" aria-label="Main navigation">
+        <span
+          className="dock-active-pill"
+          aria-hidden="true"
+          style={{ transform: `translateX(${slotIndex * 100}%)` }}
+        />
         <button
           type="button"
           className={`dock-btn${activeTab === "home" ? " active" : ""}`}

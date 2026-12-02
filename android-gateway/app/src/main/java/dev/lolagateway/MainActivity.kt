@@ -17,10 +17,21 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.unit.dp
@@ -50,6 +61,8 @@ import dev.lolagateway.ui.people.PeopleScreen
 import dev.lolagateway.ui.settings.SettingsScreen
 import dev.lolagateway.ui.settings.SimChoice
 import dev.lolagateway.ui.theme.LocalLolaColors
+import dev.lolagateway.ui.theme.LocalReducedMotion
+import dev.lolagateway.ui.theme.LolaMotion
 import dev.lolagateway.ui.theme.LolaTheme
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -96,41 +109,67 @@ class MainActivity : ComponentActivity() {
             }
             Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
                 val prefs = stored
-                when {
-                    prefs == null -> LoadingScreen()
-                    profile == null -> Box(Modifier.navigationBarsPadding()) {
-                        OnboardingScreen(uid != null, oauth != 0 && container.auth != null, busy, error,
-                            signIn = {
-                                busy = true
-                                error = null
-                                scope.launch {
-                                    try {
-                                        signIn(oauth)
-                                    } catch (_: GetCredentialCancellationException) {
-                                        // Returning from the account picker leaves the welcome screen active.
-                                    } catch (cancelled: CancellationException) {
-                                        throw cancelled
-                                    } catch (_: Exception) {
-                                        error = "Google Sign-In could not finish. Check your connection and try again."
-                                    } finally { busy = false }
-                                }
-                            }, createFamily = { family, name, phone ->
-                                busy = true
-                                error = null
-                                scope.launch {
-                                    try {
-                                        container.createFamily(family, name, phone)
-                                    } catch (cancelled: CancellationException) {
-                                        throw cancelled
-                                    } catch (invalid: IllegalArgumentException) {
-                                        error = invalid.message
-                                    } catch (_: Exception) {
-                                        error = "The family could not be created. Check the connection and try again."
-                                    } finally { busy = false }
-                                }
-                            })
+                val reduced = LocalReducedMotion.current
+                val stage = when {
+                    prefs == null -> RootStage.LOADING
+                    profile == null -> RootStage.ONBOARDING
+                    else -> RootStage.FAMILY
+                }
+                AnimatedContent(
+                    targetState = stage,
+                    transitionSpec = {
+                        if (reduced) {
+                            fadeIn(LolaMotion.easeOutTween(LolaMotion.ReducedFadeMs)) togetherWith
+                                fadeOut(LolaMotion.easeOutTween(LolaMotion.ReducedFadeMs))
+                        } else {
+                            (fadeIn(LolaMotion.easeOutTween(220)) + scaleIn(LolaMotion.easeOutTween(220), initialScale = 0.985f)) togetherWith
+                                fadeOut(LolaMotion.easeOutTween(160))
+                        }.using(null)
+                    },
+                    label = "rootStage",
+                ) { currentStage ->
+                    when (currentStage) {
+                        RootStage.LOADING -> LoadingScreen()
+                        RootStage.ONBOARDING -> Box(Modifier.navigationBarsPadding()) {
+                            OnboardingScreen(uid != null, oauth != 0 && container.auth != null, busy, error,
+                                signIn = {
+                                    busy = true
+                                    error = null
+                                    scope.launch {
+                                        try {
+                                            signIn(oauth)
+                                        } catch (_: GetCredentialCancellationException) {
+                                            // Returning from the account picker leaves the welcome screen active.
+                                        } catch (cancelled: CancellationException) {
+                                            throw cancelled
+                                        } catch (_: Exception) {
+                                            error = "Google Sign-In could not finish. Check your connection and try again."
+                                        } finally { busy = false }
+                                    }
+                                }, createFamily = { family, name, phone ->
+                                    busy = true
+                                    error = null
+                                    scope.launch {
+                                        try {
+                                            container.createFamily(family, name, phone)
+                                        } catch (cancelled: CancellationException) {
+                                            throw cancelled
+                                        } catch (invalid: IllegalArgumentException) {
+                                            error = invalid.message
+                                        } catch (_: Exception) {
+                                            error = "The family could not be created. Check the connection and try again."
+                                        } finally { busy = false }
+                                    }
+                                })
+                        }
+                        RootStage.FAMILY -> {
+                            val activeProfile = profile
+                            val activePrefs = prefs
+                            if (activeProfile != null && activePrefs != null) {
+                                key(activeProfile.familyId) { FamilyContent(activeProfile, activePrefs) }
+                            }
+                        }
                     }
-                    else -> key(profile.familyId) { FamilyContent(profile, prefs) }
                 }
             }
         }
@@ -139,6 +178,9 @@ class MainActivity : ComponentActivity() {
     @Composable
     private fun FamilyContent(profile: GatewayProfile, prefs: GatewayPrefs) {
         var tab by rememberSaveable { mutableStateOf(GatewayTab.HOME) }
+        var lastDockTab by rememberSaveable { mutableStateOf(GatewayTab.HOME) }
+        val activeDockTab = if (tab != GatewayTab.CHAT) tab else lastDockTab
+        SideEffect { if (tab != GatewayTab.CHAT) lastDockTab = tab }
         var showDiagnostics by rememberSaveable { mutableStateOf(false) }
         var permissionEpoch by remember { mutableIntStateOf(0) }
         val maySend = remember(permissionEpoch, tab) { container.maySendSms() }
@@ -184,31 +226,58 @@ class MainActivity : ComponentActivity() {
         }
         val membersFlow = remember(profile.familyId) { requireNotNull(container.cloud).observeMembers(profile.familyId) }
         val members by membersFlow.collectAsStateWithLifecycle(initialValue = emptyList())
+        val messagesFlow = remember(profile.familyId) {
+            combine(
+                container.database.messages().observe(profile.familyId),
+                requireNotNull(container.cloud).observeMessages(profile.familyId),
+            ) { local, remote ->
+                (local + remote).groupBy { it.messageId }.values
+                    .map { copies -> copies.maxBy { it.statusUpdatedAtMs } }
+                    .sortedBy { it.createdAtMs }
+            }.distinctUntilChanged().flowOn(Dispatchers.Default)
+        }
+        val messages by messagesFlow.collectAsStateWithLifecycle(initialValue = emptyList())
+        val reduced = LocalReducedMotion.current
         BackHandler(enabled = tab != GatewayTab.HOME) { tab = GatewayTab.HOME }
-        Scaffold(
-            modifier = Modifier.statusBarsPadding(),
-            containerColor = MaterialTheme.colorScheme.background,
-            bottomBar = { if (tab != GatewayTab.CHAT) IconBottomDock(tab) { tab = it } },
-        ) { padding ->
-            Box(Modifier.fillMaxSize().padding(padding).consumeWindowInsets(padding)) {
-                when (tab) {
+        Box(Modifier.fillMaxSize().statusBarsPadding()) {
+            AnimatedContent(
+                targetState = tab,
+                modifier = Modifier.fillMaxSize(),
+                transitionSpec = {
+                    when {
+                        reduced -> {
+                            fadeIn(LolaMotion.easeOutTween(LolaMotion.ReducedFadeMs)) togetherWith
+                                fadeOut(LolaMotion.easeOutTween(LolaMotion.ReducedFadeMs))
+                        }
+                        targetState == GatewayTab.CHAT -> {
+                            (slideInHorizontally(LolaMotion.drawerTween(LolaMotion.PushMs)) { (it * 0.14f).toInt() } +
+                                scaleIn(LolaMotion.drawerTween(LolaMotion.PushMs), initialScale = 0.985f) +
+                                fadeIn(LolaMotion.easeOutTween(180))) togetherWith
+                                (slideOutHorizontally(LolaMotion.drawerTween(LolaMotion.PushMs)) { -(it * 0.06f).toInt() } +
+                                    fadeOut(LolaMotion.easeOutTween(150)))
+                        }
+                        initialState == GatewayTab.CHAT -> {
+                            (slideInHorizontally(LolaMotion.drawerTween(LolaMotion.PopMs)) { -(it * 0.08f).toInt() } +
+                                fadeIn(LolaMotion.easeOutTween(160))) togetherWith
+                                (slideOutHorizontally(LolaMotion.drawerTween(LolaMotion.PopMs)) { (it * 0.14f).toInt() } +
+                                    fadeOut(LolaMotion.easeOutTween(140)))
+                        }
+                        else -> {
+                            val dir = LolaMotion.tabDirection(initialState, targetState).takeIf { it != 0 } ?: 1
+                            (slideInHorizontally(LolaMotion.easeOutTween(LolaMotion.TabMs)) { (it * 0.07f * dir).toInt() } +
+                                fadeIn(LolaMotion.easeOutTween(LolaMotion.TabMs))) togetherWith
+                                (slideOutHorizontally(LolaMotion.easeOutTween(LolaMotion.TabMs)) { -(it * 0.05f * dir).toInt() } +
+                                    fadeOut(LolaMotion.easeOutTween(130)))
+                        }
+                    }.using(null)
+                },
+                label = "familyTabStage",
+            ) { activeTab ->
+                when (activeTab) {
                     GatewayTab.HOME -> HomeScreen(profile, members, prefs.paused, status, maySend, copyCode,
                         { tab = GatewayTab.CHAT }, { tab = GatewayTab.PEOPLE }, grant, { toggle(!prefs.paused) })
-                    GatewayTab.CHAT -> {
-                        val messagesFlow = remember(profile.familyId) {
-                            combine(
-                                container.database.messages().observe(profile.familyId),
-                                requireNotNull(container.cloud).observeMessages(profile.familyId),
-                            ) { local, remote ->
-                                (local + remote).groupBy { it.messageId }.values
-                                    .map { copies -> copies.maxBy { it.statusUpdatedAtMs } }
-                                    .sortedBy { it.createdAtMs }
-                            }.distinctUntilChanged().flowOn(Dispatchers.Default)
-                        }
-                        val messages by messagesFlow.collectAsStateWithLifecycle(initialValue = emptyList())
-                        ChatScreen(profile, messages, busy, error, { tab = GatewayTab.HOME },
-                            { message -> enqueue(message.text, false, message.messageId) }) { enqueue(it, false, null) }
-                    }
+                    GatewayTab.CHAT -> ChatScreen(profile, messages, busy, error, { tab = GatewayTab.HOME },
+                        { message -> enqueue(message.text, false, message.messageId) }) { enqueue(it, false, null) }
                     GatewayTab.PEOPLE -> PeopleScreen(profile, members, copyCode)
                     GatewayTab.SETTINGS -> SettingsScreen(profile, prefs, sims, maySend,
                         setPaused = toggle,
@@ -247,6 +316,22 @@ class MainActivity : ComponentActivity() {
                             }
                         })
                 }
+            }
+            AnimatedVisibility(
+                visible = tab != GatewayTab.CHAT,
+                modifier = Modifier.align(Alignment.BottomCenter),
+                enter = if (reduced) {
+                    fadeIn(LolaMotion.easeOutTween(LolaMotion.ReducedFadeMs))
+                } else {
+                    slideInVertically(LolaMotion.easeOutTween(210)) { it / 2 } + fadeIn(LolaMotion.easeOutTween(180))
+                },
+                exit = if (reduced) {
+                    fadeOut(LolaMotion.easeOutTween(LolaMotion.ReducedFadeMs))
+                } else {
+                    slideOutVertically(LolaMotion.easeOutTween(150)) { it / 2 } + fadeOut(LolaMotion.easeOutTween(130))
+                },
+            ) {
+                IconBottomDock(activeDockTab) { tab = it }
             }
         }
         if (showDiagnostics) {
@@ -294,4 +379,6 @@ class MainActivity : ComponentActivity() {
         }
         Toast.makeText(this, if (written) "CSV saved" else "CSV could not be saved", Toast.LENGTH_SHORT).show()
     }
+
+    private enum class RootStage { LOADING, ONBOARDING, FAMILY }
 }

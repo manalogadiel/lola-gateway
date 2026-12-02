@@ -1,7 +1,19 @@
 package dev.lolagateway.ui.settings
 
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.snap
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.shrinkVertically
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
@@ -14,6 +26,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import dev.lolagateway.data.local.GatewayPrefs
@@ -22,6 +36,12 @@ import dev.lolagateway.ui.components.PastelInitialAvatar
 import dev.lolagateway.ui.components.SoftTextField
 import dev.lolagateway.ui.components.StatusInline
 import dev.lolagateway.ui.theme.LocalLolaColors
+import dev.lolagateway.ui.theme.LocalReducedMotion
+import dev.lolagateway.ui.theme.LolaMotion
+import dev.lolagateway.ui.theme.pressScale
+import dev.lolagateway.ui.theme.rememberCopyFeedback
+import dev.lolagateway.ui.theme.rememberLightHaptic
+import dev.lolagateway.ui.theme.tactileClickable
 
 data class SimChoice(val id: Int, val label: String)
 
@@ -44,12 +64,24 @@ fun SettingsScreen(
     save: (String, String, String) -> Unit,
 ) {
     val lola = LocalLolaColors.current
+    val reduced = LocalReducedMotion.current
+    val tick = rememberLightHaptic()
+    val (codeCopied, triggerCodeCopy) = rememberCopyFeedback(onCopy = copyCode)
+    val copyActionColor by animateColorAsState(
+        targetValue = if (codeCopied) lola.mintInk else lola.periwinkle,
+        animationSpec = LolaMotion.easeOutTween(LolaMotion.ColorMs),
+        label = "settingsCopyColor",
+    )
+
     var versionTaps by rememberSaveable { mutableIntStateOf(0) }
     var editingFamily by rememberSaveable { mutableStateOf(false) }
     var nickname by rememberSaveable(profile.smsNickname) { mutableStateOf(profile.smsNickname) }
     var seniorPhone by rememberSaveable(profile.seniorPhoneE164) { mutableStateOf(profile.seniorPhoneE164) }
     val savedAllowList = profile.allowListE164.filterNot { it == profile.seniorPhoneE164 }.sorted().joinToString(", ")
     var allowList by rememberSaveable(savedAllowList) { mutableStateOf(savedAllowList) }
+    var lastError by remember { mutableStateOf(error.orEmpty()) }
+    val displayError = error ?: lastError
+    SideEffect { if (error != null) lastError = error }
 
     Column(
         Modifier.fillMaxSize().background(lola.canvas).verticalScroll(rememberScrollState())
@@ -76,16 +108,47 @@ fun SettingsScreen(
                     val shown = profile.smsNickname.ifBlank { profile.displayName.substringBefore(' ') }
                     Text("Shown to Lola as \"$shown\"", style = MaterialTheme.typography.labelMedium, color = lola.inkSecondary)
                 }
-                Text(
-                    if (editingFamily) "Done" else "Edit",
-                    style = MaterialTheme.typography.labelLarge,
-                    color = lola.periwinkle,
-                    modifier = Modifier.clickable { editingFamily = !editingFamily }.padding(4.dp),
-                )
+                Box(
+                    Modifier.tactileClickable(pressedScale = 0.96f, haptic = true, showRipple = false) {
+                        editingFamily = !editingFamily
+                    }.padding(4.dp),
+                ) {
+                    AnimatedContent(
+                        targetState = editingFamily,
+                        transitionSpec = {
+                            if (reduced) {
+                                fadeIn(LolaMotion.easeOutTween(LolaMotion.ReducedFadeMs)) togetherWith
+                                    fadeOut(LolaMotion.easeOutTween(LolaMotion.ReducedFadeMs))
+                            } else {
+                                fadeIn(LolaMotion.easeOutTween(150)) togetherWith fadeOut(LolaMotion.easeOutTween(100))
+                            }.using(null)
+                        },
+                        label = "editToggleLabel",
+                    ) { isEditing ->
+                        Text(
+                            if (isEditing) "Done" else "Edit",
+                            style = MaterialTheme.typography.labelLarge,
+                            color = lola.periwinkle,
+                        )
+                    }
+                }
             }
         }
 
-        if (editingFamily) {
+        AnimatedVisibility(
+            visible = editingFamily,
+            enter = if (reduced) {
+                fadeIn(LolaMotion.easeOutTween(LolaMotion.ReducedFadeMs))
+            } else {
+                expandVertically(LolaMotion.easeOutTween(LolaMotion.RevealMs)) + fadeIn(LolaMotion.easeOutTween(180))
+            },
+            exit = if (reduced) {
+                fadeOut(LolaMotion.easeOutTween(LolaMotion.ReducedFadeMs))
+            } else {
+                shrinkVertically(LolaMotion.easeOutTween(160)) + fadeOut(LolaMotion.easeOutTween(130))
+            },
+        ) {
+            val saveInteraction = remember { MutableInteractionSource() }
             Surface(
                 shape = RoundedCornerShape(22.dp),
                 color = lola.surface,
@@ -97,14 +160,26 @@ fun SettingsScreen(
                     SoftTextField(nickname, { nickname = it }, "SMS nickname", containerColor = lola.surfaceSoft)
                     SoftTextField(seniorPhone, { seniorPhone = it }, "Lola's mobile number", containerColor = lola.surfaceSoft)
                     SoftTextField(allowList, { allowList = it }, "Additional allowed numbers (comma-separated)", containerColor = lola.surfaceSoft, singleLine = false)
-                    if (error != null) Text(error, color = lola.coralInk, style = MaterialTheme.typography.labelMedium)
+                    AnimatedVisibility(
+                        visible = error != null,
+                        enter = fadeIn(LolaMotion.easeOutTween(if (reduced) LolaMotion.ReducedFadeMs else 150)),
+                        exit = fadeOut(LolaMotion.easeOutTween(if (reduced) LolaMotion.ReducedFadeMs else 110)),
+                    ) {
+                        Text(displayError, color = lola.coralInk, style = MaterialTheme.typography.labelMedium)
+                    }
                     val changed = seniorPhone != profile.seniorPhoneE164 || allowList != savedAllowList || nickname != profile.smsNickname
+                    val canSave = !saving && changed
                     Button(
-                        onClick = { save(seniorPhone, allowList, nickname) },
-                        enabled = !saving && changed,
+                        onClick = {
+                            tick()
+                            save(seniorPhone, allowList, nickname)
+                        },
+                        enabled = canSave,
+                        interactionSource = saveInteraction,
                         shape = CircleShape,
                         colors = ButtonDefaults.buttonColors(containerColor = lola.periwinkle, contentColor = Color.White),
-                        modifier = Modifier.fillMaxWidth().height(46.dp),
+                        modifier = Modifier.fillMaxWidth().height(46.dp)
+                            .pressScale(saveInteraction, pressedScale = 0.97f, enabled = canSave),
                     ) {
                         Text(if (saving) "Saving..." else "Save Changes", style = MaterialTheme.typography.labelLarge)
                     }
@@ -128,7 +203,9 @@ fun SettingsScreen(
                             "Edit",
                             style = MaterialTheme.typography.labelLarge,
                             color = lola.periwinkle,
-                            modifier = Modifier.clickable { editingFamily = true }.padding(4.dp),
+                            modifier = Modifier.tactileClickable(pressedScale = 0.96f, haptic = true, showRipple = false) {
+                                editingFamily = true
+                            }.padding(4.dp),
                         )
                     },
                 )
@@ -137,12 +214,30 @@ fun SettingsScreen(
                     title = "Family Join Code",
                     subtitle = profile.joinCode,
                     trailing = {
-                        Text(
-                            "Copy",
-                            style = MaterialTheme.typography.labelLarge,
-                            color = lola.periwinkle,
-                            modifier = Modifier.clickable(onClick = copyCode).padding(4.dp),
-                        )
+                        Box(
+                            Modifier.tactileClickable(pressedScale = 0.96f, showRipple = false, onClick = triggerCodeCopy)
+                                .padding(4.dp),
+                        ) {
+                            AnimatedContent(
+                                targetState = codeCopied,
+                                transitionSpec = {
+                                    if (reduced) {
+                                        fadeIn(LolaMotion.easeOutTween(LolaMotion.ReducedFadeMs)) togetherWith
+                                            fadeOut(LolaMotion.easeOutTween(LolaMotion.ReducedFadeMs))
+                                    } else {
+                                        (fadeIn(LolaMotion.easeOutTween(150)) + scaleIn(LolaMotion.easeOutTween(150), initialScale = 0.95f)) togetherWith
+                                            fadeOut(LolaMotion.easeOutTween(100))
+                                    }.using(null)
+                                },
+                                label = "settingsCopyLabel",
+                            ) { isCopied ->
+                                Text(
+                                    if (isCopied) "Copied" else "Copy",
+                                    style = MaterialTheme.typography.labelLarge,
+                                    color = copyActionColor,
+                                )
+                            }
+                        }
                     },
                 )
             }
@@ -162,7 +257,10 @@ fun SettingsScreen(
                     trailing = {
                         Switch(
                             checked = !prefs.paused,
-                            onCheckedChange = { setPaused(!it) },
+                            onCheckedChange = {
+                                tick()
+                                setPaused(!it)
+                            },
                             colors = SwitchDefaults.colors(checkedTrackColor = lola.mint, checkedThumbColor = Color.White),
                         )
                     },
@@ -210,34 +308,21 @@ fun SettingsScreen(
                     Text("Appearance", style = MaterialTheme.typography.titleMedium, color = lola.ink)
                     Text("Theme mode", style = MaterialTheme.typography.labelMedium, color = lola.inkSecondary)
                 }
-                Row(
-                    Modifier.clip(RoundedCornerShape(12.dp)).background(lola.surfaceSoft).padding(3.dp),
-                    horizontalArrangement = Arrangement.spacedBy(2.dp),
-                ) {
-                    listOf("SYSTEM" to "Auto", "LIGHT" to "Light", "DARK" to "Dark").forEach { (mode, label) ->
-                        val active = prefs.themeMode == mode
-                        Box(
-                            Modifier.clip(RoundedCornerShape(9.dp))
-                                .background(if (active) lola.surface else Color.Transparent)
-                                .clickable { setTheme(mode) }
-                                .padding(horizontal = 10.dp, vertical = 6.dp),
-                        ) {
-                            Text(
-                                label,
-                                style = MaterialTheme.typography.labelMedium.copy(fontWeight = if (active) FontWeight.Bold else FontWeight.SemiBold),
-                                color = if (active) lola.ink else lola.inkSecondary,
-                            )
-                        }
-                    }
-                }
+                ThemeSegmentedControl(selectedMode = prefs.themeMode, onSelect = setTheme)
             }
         }
 
+        val signOutInteraction = remember { MutableInteractionSource() }
         Surface(
-            onClick = signOut,
+            onClick = {
+                tick()
+                signOut()
+            },
+            interactionSource = signOutInteraction,
             shape = RoundedCornerShape(18.dp),
             color = lola.coralSoft,
-            modifier = Modifier.fillMaxWidth().height(48.dp),
+            modifier = Modifier.fillMaxWidth().height(48.dp)
+                .pressScale(signOutInteraction, pressedScale = 0.975f),
         ) {
             Box(contentAlignment = Alignment.Center) {
                 Text("Sign Out", style = MaterialTheme.typography.titleMedium, color = lola.coralInk)
@@ -245,16 +330,82 @@ fun SettingsScreen(
         }
 
         Box(
-            Modifier.fillMaxWidth().clickable {
+            Modifier.fillMaxWidth().clickable(
+                interactionSource = remember { MutableInteractionSource() },
+                indication = null,
+            ) {
                 versionTaps++
                 if (versionTaps == 5) {
                     versionTaps = 0
+                    tick()
                     diagnostics()
                 }
             }.padding(vertical = 8.dp),
             contentAlignment = Alignment.Center,
         ) {
             Text("Lola Gateway 1.0", style = MaterialTheme.typography.labelSmall, color = lola.inkMuted)
+        }
+        Spacer(Modifier.navigationBarsPadding().height(84.dp))
+    }
+}
+
+@Composable
+private fun ThemeSegmentedControl(selectedMode: String, onSelect: (String) -> Unit) {
+    val lola = LocalLolaColors.current
+    val reduced = LocalReducedMotion.current
+    val tick = rememberLightHaptic()
+    val options = remember { listOf("SYSTEM" to "Auto", "LIGHT" to "Light", "DARK" to "Dark") }
+    val slotIndex = LolaMotion.themeSlotIndex(selectedMode)
+
+    BoxWithConstraints(
+        Modifier.width(168.dp).height(34.dp)
+            .clip(RoundedCornerShape(12.dp))
+            .background(lola.surfaceSoft)
+            .padding(3.dp),
+    ) {
+        val slotWidth = maxWidth / 3
+        val pillOffset by animateDpAsState(
+            targetValue = slotWidth * slotIndex,
+            animationSpec = if (reduced) snap() else LolaMotion.PillSpring,
+            label = "themePillOffset",
+        )
+        Box(
+            Modifier.width(slotWidth).fillMaxHeight()
+                .graphicsLayer { translationX = pillOffset.toPx() }
+                .background(lola.surface, RoundedCornerShape(9.dp)),
+        )
+        Row(Modifier.fillMaxSize(), verticalAlignment = Alignment.CenterVertically) {
+            options.forEach { (mode, label) ->
+                val active = selectedMode == mode
+                val textColor by animateColorAsState(
+                    targetValue = if (active) lola.ink else lola.inkSecondary,
+                    animationSpec = LolaMotion.easeOutTween(LolaMotion.ColorMs),
+                    label = "themeLabelColor",
+                )
+                Box(
+                    Modifier.weight(1f).fillMaxHeight()
+                        .clip(RoundedCornerShape(9.dp))
+                        .clickable(
+                            interactionSource = remember { MutableInteractionSource() },
+                            indication = null,
+                            role = Role.RadioButton,
+                        ) {
+                            if (!active) {
+                                tick()
+                                onSelect(mode)
+                            }
+                        },
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(
+                        label,
+                        style = MaterialTheme.typography.labelMedium.copy(
+                            fontWeight = if (active) FontWeight.Bold else FontWeight.SemiBold,
+                        ),
+                        color = textColor,
+                    )
+                }
+            }
         }
     }
 }
@@ -268,7 +419,15 @@ private fun SettingRow(
 ) {
     val lola = LocalLolaColors.current
     Row(
-        Modifier.fillMaxWidth().let { if (onClick != null) it.clickable(onClick = onClick) else it }.padding(vertical = 13.dp),
+        Modifier.fillMaxWidth()
+            .let {
+                if (onClick != null) {
+                    it.tactileClickable(pressedScale = 0.985f, haptic = true, showRipple = false, onClick = onClick)
+                } else {
+                    it
+                }
+            }
+            .padding(vertical = 13.dp),
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -283,12 +442,22 @@ private fun SettingRow(
 @Composable
 private fun SimChip(label: String, selected: Boolean, onClick: () -> Unit) {
     val lola = LocalLolaColors.current
+    val bg by animateColorAsState(
+        targetValue = if (selected) lola.periwinkleSoft else lola.surfaceSoft,
+        animationSpec = LolaMotion.easeOutTween(LolaMotion.ColorMs),
+        label = "simChipBg",
+    )
+    val fg by animateColorAsState(
+        targetValue = if (selected) lola.periwinkle else lola.inkSecondary,
+        animationSpec = LolaMotion.easeOutTween(LolaMotion.ColorMs),
+        label = "simChipFg",
+    )
     Box(
-        Modifier.clip(RoundedCornerShape(10.dp))
-            .background(if (selected) lola.periwinkleSoft else lola.surfaceSoft)
-            .clickable(onClick = onClick)
+        Modifier.tactileClickable(pressedScale = 0.96f, haptic = true, showRipple = false, onClick = onClick)
+            .clip(RoundedCornerShape(10.dp))
+            .background(bg)
             .padding(horizontal = 10.dp, vertical = 6.dp),
     ) {
-        Text(label, style = MaterialTheme.typography.labelMedium, color = if (selected) lola.periwinkle else lola.inkSecondary)
+        Text(label, style = MaterialTheme.typography.labelMedium, color = fg)
     }
 }

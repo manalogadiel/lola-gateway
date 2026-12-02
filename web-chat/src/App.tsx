@@ -133,10 +133,17 @@ export function App() {
     return () => window.clearInterval(interval);
   }, []);
 
+  const lastAppliedThemeRef = useRef<"light" | "dark" | null>(null);
+
   useEffect(() => {
     const media = window.matchMedia("(prefers-color-scheme: dark)");
     const syncTheme = () => {
-      applyDocumentTheme(resolveTheme(themePref, media.matches));
+      const resolved = resolveTheme(themePref, media.matches);
+      if (lastAppliedThemeRef.current === resolved) {
+        return;
+      }
+      lastAppliedThemeRef.current = resolved;
+      applyDocumentTheme(resolved);
     };
     syncTheme();
     media.addEventListener("change", syncTheme);

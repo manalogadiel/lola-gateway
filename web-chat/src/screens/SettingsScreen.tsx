@@ -11,6 +11,7 @@ import {
 } from "../lib/formatters";
 import type { GatewayDisplayState } from "../lib/gatewayApi";
 import { useCopyFeedback } from "../lib/useCopyFeedback";
+import { getThemeSlotIndex } from "../lib/motionIndex";
 import type {
   FamilyDoc,
   FamilyMemberDoc,
@@ -230,6 +231,11 @@ export function SettingsScreen({
               </div>
             </div>
             <div className="theme-seg" role="radiogroup" aria-label="Theme">
+              <span
+                className="theme-seg-pill"
+                aria-hidden="true"
+                style={{ transform: `translateX(${getThemeSlotIndex(themePref) * 100}%)` }}
+              />
               {(["auto", "light", "dark"] as const).map((option) => (
                 <button
                   key={option}
